@@ -1,1 +1,158 @@
 
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Khansai File Manager</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:20px;background:#111;color:#eee;font-family:Arial,sans-serif}
+header{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+h2{font-size:21px}
+button{padding:11px 14px;border:1px solid #444;border-radius:8px;background:#252525;color:white;cursor:pointer}
+button:active{background:#444}
+#breadcrumb{color:#aaa;margin:12px 0}
+#status{color:#999;font-size:13px;margin:14px 0}
+#folders,#gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:12px}
+.folder{background:#202020;border:1px solid #333;border-radius:10px;padding:18px 12px;text-align:center;cursor:pointer}
+.folder .emoji{font-size:38px}
+.folder .name{margin-top:10px;overflow-wrap:anywhere}
+.item{background:#202020;padding:8px;border-radius:9px;min-width:0}
+.item img{width:100%;aspect-ratio:1;object-fit:contain;background:#080808;border-radius:6px}
+.name{font-size:12px;overflow-wrap:anywhere;margin:8px 0}
+.item button{width:100%;font-size:12px}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<header>
+<h2>📁 Khansai File Manager</h2>
+<button onclick="loadFolders()">Refresh</button>
+</header>
+
+<div id="breadcrumb">GitHub / preview-</div>
+<div id="status">Memuat folder...</div>
+
+<div id="folderView">
+<div id="folders"></div>
+</div>
+
+<div id="imageView" class="hidden">
+<div class="toolbar">
+<button onclick="backFolders()">← Kembali</button>
+<button onclick="copyAll()">Copy All Links</button>
+</div>
+<div id="gallery"></div>
+</div>
+
+<script>
+const OWNER="KhansaiAi";
+const REPO="preview-";
+const BRANCH="main";
+const PAGE="https://preview-bzd.pages.dev";
+
+let currentLinks=[];
+let currentFolder="";
+
+async function githubContents(path=""){
+ const url=`https://api.github.com/repos/${OWNER}/${REPO}/contents/${path}?ref=${BRANCH}`;
+ const response=await fetch(url);
+ if(!response.ok) throw new Error("GitHub API error: "+response.status);
+ return await response.json();
+}
+
+async function loadFolders(){
+ const status=document.getElementById("status");
+ const folders=document.getElementById("folders");
+ folders.innerHTML="";
+ document.getElementById("folderView").classList.remove("hidden");
+ document.getElementById("imageView").classList.add("hidden");
+ document.getElementById("breadcrumb").textContent="GitHub / "+REPO;
+ status.textContent="Membaca folder dari GitHub...";
+ try{
+  const items=await githubContents();
+  const list=items.filter(x=>x.type==="dir");
+  list.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
+  for(const folder of list){
+   const card=document.createElement("div");
+   card.className="folder";
+   card.innerHTML='<div class="emoji">📁</div>';
+   const name=document.createElement("div");
+   name.className="name";
+   name.textContent=folder.name;
+   card.append(name);
+   card.onclick=()=>openFolder(folder.name);
+   folders.append(card);
+  }
+  status.textContent=`Ditemukan ${list.length} folder.`;
+ }catch(e){
+  status.textContent="Gagal membaca folder: "+e.message;
+ }
+}
+
+async function openFolder(folder){
+ currentFolder=folder;
+ currentLinks=[];
+ const gallery=document.getElementById("gallery");
+ const status=document.getElementById("status");
+ gallery.innerHTML="";
+ document.getElementById("folderView").classList.add("hidden");
+ document.getElementById("imageView").classList.remove("hidden");
+ document.getElementById("breadcrumb").textContent="GitHub / "+REPO+" / "+folder;
+ status.textContent="Memuat gambar...";
+ try{
+  const files=await githubContents(encodeURIComponent(folder));
+  const images=files.filter(f=>f.type==="file"&&/\.(webp|png|jpe?g|gif|avif)$/i.test(f.name));
+  images.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
+  for(const file of images){
+   const url=`${PAGE}/${encodeURIComponent(folder)}/${encodeURIComponent(file.name)}`;
+   currentLinks.push(url);
+   const card=document.createElement("div");
+   card.className="item";
+   const img=document.createElement("img");
+   img.src=url;
+   img.loading="lazy";
+   img.alt=file.name;
+   const name=document.createElement("div");
+   name.className="name";
+   name.textContent=file.name;
+   const button=document.createElement("button");
+   button.textContent="Copy Link";
+   button.onclick=()=>copyText(url);
+   card.append(img,name,button);
+   gallery.append(card);
+  }
+  status.textContent=`${images.length} gambar di folder ${folder}.`;
+ }catch(e){
+  status.textContent="Gagal memuat gambar: "+e.message;
+ }
+}
+
+function backFolders(){
+ loadFolders();
+}
+
+async function copyText(value){
+ try{
+  await navigator.clipboard.writeText(value);
+  document.getElementById("status").textContent="Link berhasil disalin!";
+ }catch(e){
+  document.getElementById("status").textContent="Clipboard tidak tersedia. Pastikan halaman dibuka melalui HTTPS.";
+ }
+}
+
+async function copyAll(){
+ if(!currentLinks.length){
+  document.getElementById("status").textContent="Tidak ada link untuk disalin.";
+  return;
+ }
+ await copyText(currentLinks.join("\n"));
+ document.getElementById("status").textContent=`Berhasil menyalin ${currentLinks.length} link!`;
+}
+
+loadFolders();
+</script>
+</body>
+</html>
